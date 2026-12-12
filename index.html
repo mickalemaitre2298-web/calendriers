@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Tournée des calendriers</title>
+  <meta name="description" content="Suivi de la tournée des calendriers des sapeurs-pompiers, hors connexion.">
+  <meta name="theme-color" content="#c8102e">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <link rel="stylesheet" href="style.css">
+  <script>
+    // Applique le thème avant l'affichage pour éviter un flash blanc la nuit.
+    try {
+      var p = JSON.parse(localStorage.getItem('calendriers-v1') || '{}').prefs || {};
+      if (p.theme === 'clair' || p.theme === 'sombre') document.documentElement.dataset.theme = p.theme;
+    } catch (e) {}
+  </script>
+</head>
+<body>
+  <header class="entete">
+    <div class="entete-ligne">
+      <button class="nom-tournee" id="btn-tournee" type="button" aria-label="Changer de tournée">
+        <span id="nom-tournee">Tournée</span> <span aria-hidden="true">▾</span>
+      </button>
+      <button class="btn-icone" id="btn-theme" type="button" aria-label="Changer de thème" title="Thème">
+        <span id="icone-theme" aria-hidden="true">◐</span>
+      </button>
+    </div>
+    <div class="chiffres">
+      <div class="chiffre chiffre-total">
+        <span class="chiffre-val" id="k-total">0 €</span>
+        <span class="chiffre-lib">encaissés</span>
+      </div>
+      <div class="chiffre">
+        <span class="chiffre-val" id="k-payes">0</span>
+        <span class="chiffre-lib">payés</span>
+      </div>
+      <div class="chiffre">
+        <span class="chiffre-val" id="k-p3">0</span>
+        <span class="chiffre-lib">3e pass.</span>
+      </div>
+      <div class="chiffre">
+        <span class="chiffre-val" id="k-p2">0</span>
+        <span class="chiffre-lib">2e pass.</span>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <!-- ================= TOURNÉE ================= -->
+    <section class="vue" id="vue-liste" aria-label="Adresses">
+      <div class="filtres" id="filtres" role="tablist" aria-label="Filtres"></div>
+      <div class="barre-liste">
+        <span id="info-liste" class="info-liste"></span>
+        <button type="button" class="btn-petit" id="btn-ordre"></button>
+      </div>
+      <div id="liste" class="liste"></div>
+    </section>
+
+    <!-- ================= RÉCAP ================= -->
+    <section class="vue" id="vue-recap" hidden aria-label="Récapitulatif">
+      <div class="cartes-recap" id="recap-cartes"></div>
+
+      <h2 class="titre-section">Par mode de paiement</h2>
+      <div class="bloc" id="recap-modes"></div>
+
+      <h2 class="titre-section">Par rue</h2>
+      <div class="bloc" id="recap-rues"></div>
+
+      <h2 class="titre-section">Compteurs</h2>
+      <div class="bloc compteurs" id="recap-compteurs"></div>
+
+      <div class="actions-recap">
+        <button type="button" class="btn btn-principal" id="btn-copier">📋 Copier le récap</button>
+        <button type="button" class="btn btn-secondaire" id="btn-partager" hidden>📤 Envoyer le récap…</button>
+      </div>
+      <details class="bloc apercu">
+        <summary>Voir le texte du récap</summary>
+        <pre id="recap-texte"></pre>
+      </details>
+    </section>
+
+    <!-- ================= RÉGLAGES ================= -->
+    <section class="vue" id="vue-reglages" hidden aria-label="Réglages">
+      <h2 class="titre-section" id="titre-tournees">Tournées</h2>
+      <div class="bloc">
+        <div id="liste-tournees" class="liste-tournees"></div>
+        <form id="form-tournee" class="formulaire">
+          <label>Nom de la nouvelle tournée
+            <input type="text" id="nt-nom" placeholder="ex. Cambrai secteur 7 – 2027" required>
+          </label>
+          <label class="choix-ligne">
+            <input type="checkbox" id="nt-copier" checked>
+            <span>Reprendre les rues et adresses de la tournée actuelle (tous les statuts remis à « Pas vu »)</span>
+          </label>
+          <button type="submit" class="btn btn-principal">＋ Créer la tournée</button>
+        </form>
+      </div>
+
+      <h2 class="titre-section">Rues et adresses</h2>
+      <div class="bloc">
+        <form id="form-rue" class="formulaire">
+          <label>Nouvelle rue (ou groupe, ex. « Commerces »)
+            <input type="text" id="nr-nom" placeholder="ex. Rue de Vienne" required>
+          </label>
+          <button type="submit" class="btn btn-secondaire">＋ Ajouter la rue</button>
+        </form>
+        <hr>
+        <form id="form-adresses" class="formulaire">
+          <label>Rue
+            <select id="na-rue" required></select>
+          </label>
+          <div class="deux-colonnes">
+            <label>Du n°
+              <input type="number" id="na-de" inputmode="numeric" min="0" placeholder="1">
+            </label>
+            <label>Au n°
+              <input type="number" id="na-a" inputmode="numeric" min="0" placeholder="33">
+            </label>
+          </div>
+          <fieldset class="segment">
+            <legend>Numéros</legend>
+            <label><input type="radio" name="na-cote" value="tous" checked><span>Tous</span></label>
+            <label><input type="radio" name="na-cote" value="impairs"><span>Impairs</span></label>
+            <label><input type="radio" name="na-cote" value="pairs"><span>Pairs</span></label>
+          </fieldset>
+          <label>Et / ou numéros libres, séparés par des virgules
+            <input type="text" id="na-libre" placeholder="ex. 12 bis, 14 ter, Boulangerie Dupont">
+          </label>
+          <button type="submit" class="btn btn-secondaire">＋ Ajouter les adresses</button>
+        </form>
+        <hr>
+        <div id="liste-rues" class="liste-rues"></div>
+      </div>
+
+      <h2 class="titre-section">Sauvegarde</h2>
+      <div class="bloc">
+        <p class="aide" id="info-sauvegarde"></p>
+        <button type="button" class="btn btn-principal" id="btn-exporter">💾 Exporter (fichier JSON)</button>
+        <button type="button" class="btn btn-secondaire" id="btn-importer">📂 Importer un fichier JSON</button>
+        <input type="file" id="fichier-import" accept="application/json,.json" hidden>
+      </div>
+
+      <h2 class="titre-section">Affichage</h2>
+      <div class="bloc">
+        <fieldset class="segment" id="choix-theme">
+          <legend>Thème</legend>
+          <label><input type="radio" name="theme" value="auto"><span>Auto</span></label>
+          <label><input type="radio" name="theme" value="clair"><span>Clair</span></label>
+          <label><input type="radio" name="theme" value="sombre"><span>Sombre</span></label>
+        </fieldset>
+      </div>
+
+      <p class="aide pied">Les données restent uniquement sur ce téléphone. Pense à exporter régulièrement.<br>
+        Tournée des calendriers · v<span id="version-app"></span></p>
+    </section>
+  </main>
+
+  <nav class="onglets" aria-label="Navigation">
+    <button type="button" class="onglet actif" data-vue="vue-liste"><span aria-hidden="true">🏠</span>Tournée</button>
+    <button type="button" class="onglet" data-vue="vue-recap"><span aria-hidden="true">📊</span>Récap</button>
+    <button type="button" class="onglet" data-vue="vue-reglages"><span aria-hidden="true">⚙️</span>Réglages</button>
+  </nav>
+
+  <!-- ================= FENÊTRE DU BAS (adresse) ================= -->
+  <div class="voile" id="voile" hidden></div>
+  <section class="feuille" id="feuille" hidden role="dialog" aria-modal="true" aria-labelledby="f-titre">
+    <div class="feuille-poignee" aria-hidden="true"></div>
+    <div class="feuille-tete">
+      <div>
+        <h2 id="f-titre">Adresse</h2>
+        <div id="f-statut"></div>
+      </div>
+      <button type="button" class="btn-icone btn-fermer" id="f-fermer" aria-label="Fermer">✕</button>
+    </div>
+
+    <label class="champ-montant">
+      <span>Montant</span>
+      <span class="montant-saisie">
+        <input type="text" id="f-montant" inputmode="decimal" autocomplete="off" placeholder="0">
+        <span class="euro">€</span>
+      </span>
+    </label>
+    <div class="montants-rapides" id="f-rapides">
+      <button type="button" data-m="5">5</button>
+      <button type="button" data-m="10">10</button>
+      <button type="button" data-m="15">15</button>
+      <button type="button" data-m="20">20</button>
+    </div>
+
+    <div class="grille-actions">
+      <button type="button" class="act act-paye" data-action="liquide">💶 Payé liquide</button>
+      <button type="button" class="act act-paye" data-action="cheque">🧾 Payé chèque</button>
+      <button type="button" class="act act-paye" data-action="carte">💳 Payé carte</button>
+      <button type="button" class="act act-cb" data-action="cb">🔁 Repasser pour carte</button>
+      <button type="button" class="act act-absent large" data-action="absent">🚪 Absent (+1 croix)</button>
+      <button type="button" class="act act-refus" data-action="refus">✋ Refus</button>
+      <button type="button" class="act act-ailleurs" data-action="ailleurs">📅 Pris ailleurs</button>
+      <button type="button" class="act act-introuvable" data-action="introuvable">❓ Introuvable</button>
+      <button type="button" class="act act-verif" data-action="verif">🔎 À vérifier</button>
+      <button type="button" class="act act-effacer large" data-action="effacer">↺ Effacer (remettre « Pas vu »)</button>
+    </div>
+
+    <label class="champ-note">
+      <span>Note</span>
+      <textarea id="f-note" rows="2" placeholder="ex. sonner chez le voisin, repasser après 18 h…"></textarea>
+    </label>
+    <button type="button" class="lien-danger" id="f-supprimer">Supprimer cette adresse</button>
+  </section>
+
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden>
+    <span id="toast-texte"></span>
+    <button type="button" id="toast-annuler">Annuler</button>
+  </div>
+
+  <script src="core.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

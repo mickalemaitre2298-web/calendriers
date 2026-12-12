@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "calendriers",
+      "runtimeExecutable": "node",
+      "runtimeArgs": ["outils/serveur.js"],
+      "port": 5173
+    }
+  ]
+}

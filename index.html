@@ -2,6 +2,10 @@
 <html lang="fr">
 <head>
   <meta charset="utf-8">
+  <!-- Règle anti-envoi : la page ne peut charger ou contacter que son propre site.
+       Aucune requête, image, formulaire ou script vers un autre domaine n'est autorisé. -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; manifest-src 'self'; worker-src 'self'; form-action 'none'; base-uri 'none'; object-src 'none'">
+  <meta name="referrer" content="no-referrer">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Tournée des calendriers</title>
   <meta name="description" content="Suivi de la tournée des calendriers des sapeurs-pompiers, hors connexion.">
@@ -10,13 +14,7 @@
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icons/icon-192.png">
   <link rel="stylesheet" href="style.css">
-  <script>
-    // Applique le thème avant l'affichage pour éviter un flash blanc la nuit.
-    try {
-      var p = JSON.parse(localStorage.getItem('calendriers-v1') || '{}').prefs || {};
-      if (p.theme === 'clair' || p.theme === 'sombre') document.documentElement.dataset.theme = p.theme;
-    } catch (e) {}
-  </script>
+  <script src="theme-init.js"></script>
 </head>
 <body>
   <header class="entete">
@@ -138,9 +136,24 @@
       <h2 class="titre-section">Sauvegarde</h2>
       <div class="bloc">
         <p class="aide" id="info-sauvegarde"></p>
-        <button type="button" class="btn btn-principal" id="btn-exporter">💾 Exporter (fichier JSON)</button>
-        <button type="button" class="btn btn-secondaire" id="btn-importer">📂 Importer un fichier JSON</button>
+        <form id="form-export" class="formulaire" autocomplete="on">
+          <label>Mot de passe du fichier (8 caractères minimum)
+            <input type="password" id="ex-mdp" autocomplete="new-password" minlength="8" required>
+          </label>
+          <label>Confirmer le mot de passe
+            <input type="password" id="ex-mdp2" autocomplete="new-password" minlength="8" required>
+          </label>
+          <label class="choix-ligne">
+            <input type="checkbox" id="ex-voir">
+            <span>Afficher le mot de passe</span>
+          </label>
+          <button type="submit" class="btn btn-principal" id="btn-exporter">🔒 Exporter (fichier chiffré)</button>
+        </form>
+        <p class="aide">Sans ce mot de passe, le fichier est illisible, même pour toi : note-le en lieu sûr.
+          Il n'est enregistré nulle part.</p>
+        <button type="button" class="btn btn-secondaire" id="btn-importer">📂 Importer un fichier</button>
         <input type="file" id="fichier-import" accept="application/json,.json" hidden>
+        <button type="button" class="lien-discret" id="btn-exporter-clair">Exporter sans chiffrement (déconseillé)</button>
       </div>
 
       <h2 class="titre-section">Affichage</h2>
@@ -209,6 +222,22 @@
     </label>
     <button type="button" class="lien-danger" id="f-supprimer">Supprimer cette adresse</button>
   </section>
+
+  <!-- ================= MOT DE PASSE POUR UN IMPORT CHIFFRÉ ================= -->
+  <dialog class="dialogue" id="dlg-mdp" aria-labelledby="dlg-titre">
+    <form id="form-dechiffrer" class="formulaire">
+      <h2 id="dlg-titre">🔒 Fichier chiffré</h2>
+      <p class="aide" id="dlg-fichier"></p>
+      <label>Mot de passe du fichier
+        <input type="password" id="im-mdp" autocomplete="current-password" required>
+      </label>
+      <p class="erreur" id="dlg-erreur" role="alert" hidden></p>
+      <div class="deux-colonnes">
+        <button type="button" class="btn btn-secondaire" id="dlg-annuler">Annuler</button>
+        <button type="submit" class="btn btn-principal" id="dlg-ok">Ouvrir</button>
+      </div>
+    </form>
+  </dialog>
 
   <div class="toast" id="toast" role="status" aria-live="polite" hidden>
     <span id="toast-texte"></span>

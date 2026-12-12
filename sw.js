@@ -1,10 +1,11 @@
 /* Service worker : l'appli fonctionne sans réseau.
    Les fichiers sont servis depuis le cache, puis mis à jour en arrière-plan quand le réseau est là.
    Change VERSION à chaque mise en ligne importante pour forcer le renouvellement du cache. */
-const VERSION = 'calendriers-v1.0.0';
+const VERSION = 'calendriers-v1.1.0';
 const FICHIERS = [
   './',
   './index.html',
+  './theme-init.js',
   './style.css',
   './core.js',
   './app.js',

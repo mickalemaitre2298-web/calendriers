@@ -432,7 +432,82 @@
     return obj;
   }
 
+  /* ---------- Chiffrement des sauvegardes -------------------------- */
+  // AES-256-GCM, clé dérivée du mot de passe par PBKDF2-SHA256 (600 000 tours).
+  // Tout se fait dans le téléphone (WebCrypto) : le mot de passe n'est jamais enregistré ni envoyé.
+
+  const FORMAT_CHIFFRE = 'calendriers-chiffre';
+  const ITERATIONS = 600000;
+  const MDP_MIN = 8;
+
+  function webcrypto() {
+    const c = typeof crypto !== 'undefined' ? crypto : null;
+    if (!c || !c.subtle) throw new Error('Chiffrement indisponible : ouvre l\'appli par son adresse https.');
+    return c;
+  }
+
+  function enB64(buf) {
+    const o = new Uint8Array(buf);
+    let s = '';
+    for (let i = 0; i < o.length; i += 0x8000) s += String.fromCharCode.apply(null, o.subarray(i, i + 0x8000));
+    return btoa(s);
+  }
+
+  function deB64(s) {
+    const bin = atob(s);
+    const o = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) o[i] = bin.charCodeAt(i);
+    return o;
+  }
+
+  async function deriverCle(mdp, sel, iterations, usage) {
+    const c = webcrypto();
+    const base = await c.subtle.importKey('raw', new TextEncoder().encode(mdp), 'PBKDF2', false, ['deriveKey']);
+    return c.subtle.deriveKey(
+      { name: 'PBKDF2', salt: sel, iterations: iterations, hash: 'SHA-256' },
+      base, { name: 'AES-GCM', length: 256 }, false, [usage]);
+  }
+
+  function estChiffre(obj) {
+    return !!obj && obj.format === FORMAT_CHIFFRE;
+  }
+
+  // texte -> objet JSON à écrire dans le fichier (ne révèle rien du contenu)
+  async function chiffrer(texte, mdp) {
+    if (!mdp || mdp.length < MDP_MIN) throw new Error('Mot de passe trop court (' + MDP_MIN + ' caractères minimum).');
+    const c = webcrypto();
+    const sel = c.getRandomValues(new Uint8Array(16));
+    const iv = c.getRandomValues(new Uint8Array(12));
+    const cle = await deriverCle(mdp, sel, ITERATIONS, 'encrypt');
+    const chiffre = await c.subtle.encrypt({ name: 'AES-GCM', iv: iv }, cle, new TextEncoder().encode(texte));
+    return {
+      format: FORMAT_CHIFFRE, v: 1, algo: 'AES-256-GCM', kdf: 'PBKDF2-SHA256', iterations: ITERATIONS,
+      sel: enB64(sel), iv: enB64(iv), donnees: enB64(chiffre),
+    };
+  }
+
+  // objet du fichier -> texte ; erreur si mauvais mot de passe
+  async function dechiffrer(obj, mdp) {
+    if (!estChiffre(obj)) throw new Error('Ce fichier n\'est pas chiffré.');
+    const it = Number(obj.iterations);
+    if (!(it >= 100000 && it <= 10000000)) throw new Error('Fichier chiffré mal formé.');
+    let sel, iv, donnees;
+    try {
+      sel = deB64(obj.sel); iv = deB64(obj.iv); donnees = deB64(obj.donnees);
+    } catch (e) {
+      throw new Error('Fichier chiffré mal formé.');
+    }
+    const cle = await deriverCle(mdp || '', sel, it, 'decrypt');
+    try {
+      const clair = await webcrypto().subtle.decrypt({ name: 'AES-GCM', iv: iv }, cle, donnees);
+      return new TextDecoder().decode(clair);
+    } catch (e) {
+      throw new Error('Mot de passe incorrect (ou fichier abîmé).');
+    }
+  }
+
   const Core = {
+    FORMAT_CHIFFRE, MDP_MIN, estChiffre, chiffrer, dechiffrer,
     VERSION_DONNEES, CATEGORIES, MODES, FILTRES,
     categorie, appliquer, nouvelleAdresse, libelle, estNumero, comparer,
     formatEuro, formatEuroCourt, lireMontant,

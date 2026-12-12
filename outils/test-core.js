@@ -49,4 +49,17 @@ assert.strictEqual(Core.stats(relu.tournees[0]).totalCts, 49850);
 
 console.log('Moyenne :', Core.formatEuro(s.moyenne), '| 2e passages :', s.cats.p2, '| pas vus :', s.cats.nv);
 console.log('\n' + Core.texteRecap(t, new Date('2026-12-12T15:00:00')));
-console.log('\nTous les tests passent.');
+
+// Chiffrement des sauvegardes
+(async () => {
+  const texte = JSON.stringify(etat);
+  const fichier = await Core.chiffrer(texte, 'mot-de-passe-test');
+  assert.ok(Core.estChiffre(fichier));
+  assert.ok(!JSON.stringify(fichier).includes('Lisbonne'), 'aucune adresse lisible dans le fichier chiffré');
+  assert.strictEqual(await Core.dechiffrer(fichier, 'mot-de-passe-test'), texte);
+  await assert.rejects(Core.dechiffrer(fichier, 'mauvais-mot-de-passe'), /incorrect/);
+  await assert.rejects(Core.chiffrer(texte, 'court'), /trop court/);
+  const abime = Object.assign({}, fichier, { donnees: fichier.donnees.slice(0, -8) + 'AAAAAAAA' });
+  await assert.rejects(Core.dechiffrer(abime, 'mot-de-passe-test'), /incorrect|abîmé/);
+  console.log('\nTous les tests passent.');
+})().catch(e => { console.error(e); process.exit(1); });

@@ -8,14 +8,15 @@ et fonctionne **sans connexion**. Les données restent **uniquement sur le tél�
 
 | Fichier | Rôle |
 |---|---|
-| `index.html` | la page de l'appli |
+| `index.html` | la page de l'appli (avec la règle anti-envoi) |
+| `theme-init.js` | applique le thème clair / sombre avant l'affichage |
 | `style.css` | thème rouge pompier, mode clair / sombre, gros boutons |
 | `core.js` | données, statuts, calculs, texte du récap |
 | `app.js` | interface (liste, fenêtre du bas, récap, réglages) |
 | `sw.js` | service worker : fonctionnement hors connexion |
 | `manifest.webmanifest`, `icons/` | installation sur l'écran d'accueil |
 | `outils/` | serveur local, tests, générateur d'icônes et du fichier de départ (non nécessaires au téléphone) |
-| `prive/` | **jamais publié** (ignoré par git) : `depart.js` (carnet du 12/12/2026) et `calendriers-depart-secteur7.json`, le fichier à importer sur le téléphone |
+| `prive/` | **jamais publié** (ignoré par git) : `depart.js` (carnet du 12/12/2026) et le fichier de départ à importer sur le téléphone |
 
 Le site publié ne contient **aucune adresse** : il démarre avec une tournée vide. Les données arrivent sur
 le téléphone par un import JSON.
@@ -26,8 +27,7 @@ le téléphone par un import JSON.
 node outils/serveur.js
 ```
 
-Puis ouvrir http://localhost:5173. Pour vérifier les totaux de départ : `node outils/test-core.js`.
-Pour refaire le fichier à importer à partir de `prive/depart.js` : `node outils/fabriquer-json.js`.
+Puis ouvrir http://localhost:5173. Pour vérifier les totaux et le chiffrement : `node outils/test-core.js`.
 
 ## Mettre en ligne gratuitement avec GitHub Pages
 
@@ -66,7 +66,7 @@ git commit -m "Mise à jour"
 git push
 ```
 
-Change aussi `VERSION` en haut de `sw.js` (par ex. `calendriers-v1.0.1`) pour que les téléphones reprennent
+Change aussi `VERSION` en haut de `sw.js` (par ex. `calendriers-v1.1.1`) pour que les téléphones reprennent
 bien les nouveaux fichiers. La mise à jour s'applique au lancement suivant de l'appli.
 
 > ⚠️ **Dépôt public = fichiers visibles par tous.** Ne jamais publier un fichier de sauvegarde `.json` ni le
@@ -81,18 +81,46 @@ bien les nouveaux fichiers. La mise à jour s'applique au lancement suivant de l
 
 ### Charger ta tournée du 12/12 (une seule fois)
 
-1. Mettre `prive/calendriers-depart-secteur7.json` sur le téléphone : par mail à toi-même (pièce jointe
-   → Télécharger), par Google Drive, ou par câble USB dans le dossier *Download*.
-2. Dans l'appli : **Réglages → Importer un fichier JSON** → choisir le fichier → confirmer.
-3. L'en-tête doit afficher **498,50 €, 44 payés, 12 en 3e passage**.
+1. Sur le PC, fabriquer le fichier **chiffré** (le mot de passe est demandé deux fois, rien ne s'affiche
+   pendant la frappe) :
 
-## Ne rien perdre : sauvegarde
+   ```powershell
+   node outils/fabriquer-json.js
+   ```
 
-- **Réglages → Exporter** crée un fichier `calendriers-AAAA-MM-JJ-HHhMM.json` dans *Téléchargements*.
-  À faire chaque soir de tournée (et l'envoyer par mail à soi-même, par exemple).
-- **Réglages → Importer** remplace toutes les données du téléphone par celles du fichier
-  (une copie de l'état précédent est gardée dans le téléphone par sécurité).
+   Il crée `prive/calendriers-depart-secteur7-chiffre.json`.
+2. Mettre ce fichier sur le téléphone : par mail à toi-même (pièce jointe → Télécharger), par Google Drive,
+   ou par câble USB dans le dossier *Download*. Chiffré, il ne révèle rien s'il est intercepté.
+3. Dans l'appli : **Réglages → Importer un fichier** → choisir le fichier → taper le mot de passe → confirmer.
+4. L'en-tête doit afficher **498,50 €, 44 payés, 12 en 3e passage**.
+5. Supprimer ensuite le fichier du mail / du Drive, et le fichier non chiffré `prive/calendriers-depart-secteur7.json`
+   (il peut être refait avec `node outils/fabriquer-json.js --en-clair` si besoin).
+
+## Ne rien perdre : sauvegarde chiffrée
+
+- **Réglages → Exporter (fichier chiffré)** : choisir un mot de passe (8 caractères minimum, le même à chaque
+  fois c'est plus simple), puis le fichier `calendriers-AAAA-MM-JJ-HHhMM-chiffre.json` arrive dans
+  *Téléchargements*. À faire chaque soir de tournée.
+- Le fichier est chiffré en **AES-256** (clé dérivée du mot de passe, PBKDF2 600 000 tours), directement dans
+  le téléphone. **Sans le mot de passe, personne ne peut le lire, toi non plus** : note-le en lieu sûr.
+- **Réglages → Importer un fichier** accepte les fichiers chiffrés (mot de passe demandé) et non chiffrés.
+  Il remplace toutes les données du téléphone (une copie de l'état précédent est gardée dans le téléphone).
+- « Exporter sans chiffrement » existe encore pour dépanner, mais il est déconseillé.
 - ⚠️ Effacer les données de Chrome ou désinstaller l'appli efface aussi la tournée : exporter avant.
+
+## Sécurité
+
+- Les données restent **dans le téléphone** (stockage du navigateur) : aucun serveur, aucun compte.
+  Verrouille le téléphone par code ou empreinte : c'est la protection principale.
+- **Règle anti-envoi** (Content-Security-Policy dans `index.html`) : la page ne peut charger ou contacter que
+  son propre site. Toute requête, image ou formulaire vers un autre domaine est bloqué par le navigateur.
+  Elle protège contre un script injecté ; elle ne protège pas contre quelqu'un qui modifierait le code
+  lui-même, d'où la suite.
+- Active la **double authentification** sur ton compte GitHub (et Cloudflare / Netlify si utilisé) :
+  personne ne pourra alors modifier l'appli en ligne à ta place.
+- Le dossier du projet est dans **OneDrive** : `prive/` y est donc copié. Après l'import sur le téléphone,
+  déplace ou supprime `prive/` si tu ne veux pas que ces données soient dans le cloud Microsoft.
+- Après la campagne : dernier export chiffré si besoin, puis suppression de la tournée dans l'appli.
 
 ## Utilisation rapide
 

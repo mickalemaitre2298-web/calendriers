@@ -4,7 +4,7 @@
 (function () {
   'use strict';
 
-  const VERSION_APP = '1.0.0';
+  const VERSION_APP = '1.1.0';
   const CLE = 'calendriers-v1';
   const $ = (sel) => document.querySelector(sel);
 
@@ -192,6 +192,7 @@
     $('#recap-compteurs').innerHTML = compteurs.map(([l, n]) =>
       '<div class="compteur"><span>' + l + '</span><b>' + n + '</b></div>').join('');
 
+    poserLargeurs($('#vue-recap'));
     $('#recap-texte').textContent = Core.texteRecap(t);
   }
 
@@ -203,7 +204,12 @@
     const pct = Math.max(0, Math.min(100, ratio * 100));
     return '<div class="barre-ligne"><div class="barre-tete"><span>' + esc(titre) + ' <small>' + esc(detail) + '</small></span>' +
       '<span class="droite">' + esc(valeur) + '</span></div>' +
-      '<div class="barre ' + classe + '"><span style="width:' + pct.toFixed(1) + '%"></span></div></div>';
+      '<div class="barre ' + classe + '"><span data-pct="' + pct.toFixed(1) + '"></span></div></div>';
+  }
+
+  // Largeur des barres posée en JS : la règle anti-envoi interdit les styles écrits dans le HTML.
+  function poserLargeurs(conteneur) {
+    conteneur.querySelectorAll('[data-pct]').forEach(el => { el.style.width = el.dataset.pct + '%'; });
   }
 
   /* ---------- Réglages --------------------------------------------- */
@@ -607,13 +613,15 @@
 
   /* ---------- Export / import -------------------------------------- */
 
-  $('#btn-exporter').addEventListener('click', () => {
-    const maintenant = new Date();
-    etat.derniereSauvegarde = maintenant.toISOString();
+  function nomFichier(suffixe) {
+    const d = new Date();
     const pad = n => String(n).padStart(2, '0');
-    const nom = 'calendriers-' + maintenant.getFullYear() + '-' + pad(maintenant.getMonth() + 1) + '-' + pad(maintenant.getDate()) +
-      '-' + pad(maintenant.getHours()) + 'h' + pad(maintenant.getMinutes()) + '.json';
-    const blob = new Blob([JSON.stringify(etat, null, 1)], { type: 'application/json' });
+    return 'calendriers-' + d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) +
+      '-' + pad(d.getHours()) + 'h' + pad(d.getMinutes()) + suffixe + '.json';
+  }
+
+  function telecharger(nom, texte) {
+    const blob = new Blob([texte], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const lien = document.createElement('a');
     lien.href = url;
@@ -622,9 +630,46 @@
     lien.click();
     document.body.removeChild(lien);
     setTimeout(() => URL.revokeObjectURL(url), 2000);
+    etat.derniereSauvegarde = new Date().toISOString();
     enregistrer();
     rendreReglages();
-    toast('Fichier « ' + nom + ' » enregistré dans Téléchargements');
+  }
+
+  $('#ex-voir').addEventListener('change', e => {
+    const type = e.target.checked ? 'text' : 'password';
+    $('#ex-mdp').type = type;
+    $('#ex-mdp2').type = type;
+  });
+
+  $('#form-export').addEventListener('submit', async e => {
+    e.preventDefault();
+    const mdp = $('#ex-mdp').value;
+    if (mdp.length < Core.MDP_MIN) { toast('Mot de passe trop court : ' + Core.MDP_MIN + ' caractères minimum.'); return; }
+    if (mdp !== $('#ex-mdp2').value) { toast('Les deux mots de passe ne sont pas identiques.'); $('#ex-mdp2').focus(); return; }
+    const bouton = $('#btn-exporter');
+    bouton.disabled = true;
+    bouton.textContent = '⏳ Chiffrement…';
+    try {
+      const contenu = await Core.chiffrer(JSON.stringify(etat), mdp);
+      const nom = nomFichier('-chiffre');
+      telecharger(nom, JSON.stringify(contenu));
+      $('#ex-mdp').value = '';
+      $('#ex-mdp2').value = '';
+      toast('🔒 Fichier chiffré « ' + nom + ' » enregistré dans Téléchargements');
+    } catch (err) {
+      alert('Export impossible.\n' + err.message);
+    } finally {
+      bouton.disabled = false;
+      bouton.textContent = '🔒 Exporter (fichier chiffré)';
+    }
+  });
+
+  $('#btn-exporter-clair').addEventListener('click', () => {
+    if (!confirm('Exporter SANS chiffrement ?\n\nToute personne qui obtient ce fichier pourra lire les adresses, montants et refus. ' +
+      'Préfère l\'export chiffré.')) return;
+    const nom = nomFichier('-EN-CLAIR');
+    telecharger(nom, JSON.stringify(etat, null, 1));
+    toast('Fichier non chiffré « ' + nom + ' » enregistré. Supprime-le dès que possible.');
   });
 
   $('#btn-importer').addEventListener('click', () => $('#fichier-import').click());
@@ -635,26 +680,77 @@
     if (!fichier) return;
     const lecteur = new FileReader();
     lecteur.onload = () => {
-      let obj;
+      let brut;
       try {
-        obj = Core.validerImport(JSON.parse(lecteur.result));
+        brut = JSON.parse(lecteur.result);
       } catch (err) {
-        alert('Ce fichier ne peut pas être importé.\n' + err.message);
+        alert('Ce fichier ne peut pas être importé : ce n\'est pas une sauvegarde de l\'appli.');
         return;
       }
-      const nbAdr = obj.tournees.reduce((n, t) => n + t.adresses.length, 0);
-      if (!confirm('Remplacer toutes les données du téléphone par celles du fichier ?\n\n' +
-        obj.tournees.length + ' tournée(s), ' + nbAdr + ' adresses.')) return;
-      localStorage.setItem(CLE + '-avant-import', JSON.stringify(etat));
-      obj.prefs.theme = etat.prefs.theme;
-      obj.prefs.filtre = 'repasser';
-      etat = obj;
-      enregistrer();
-      appliquerTheme();
-      rendreTout();
-      toast('Import réussi ✔');
+      if (Core.estChiffre(brut)) demanderMotDePasse(brut, fichier.name);
+      else importerDonnees(brut);
     };
     lecteur.readAsText(fichier);
+  });
+
+  // Contrôle le contenu, demande confirmation, puis remplace les données du téléphone.
+  function importerDonnees(brut) {
+    let obj;
+    try {
+      obj = Core.validerImport(brut);
+    } catch (err) {
+      alert('Ce fichier ne peut pas être importé.\n' + err.message);
+      return;
+    }
+    const nbAdr = obj.tournees.reduce((n, t) => n + t.adresses.length, 0);
+    if (!confirm('Remplacer toutes les données du téléphone par celles du fichier ?\n\n' +
+      obj.tournees.length + ' tournée(s), ' + nbAdr + ' adresses.')) return;
+    localStorage.setItem(CLE + '-avant-import', JSON.stringify(etat));
+    obj.prefs.theme = etat.prefs.theme;
+    obj.prefs.filtre = 'repasser';
+    etat = obj;
+    enregistrer();
+    appliquerTheme();
+    rendreTout();
+    toast('Import réussi ✔');
+  }
+
+  let fichierChiffre = null;
+
+  function demanderMotDePasse(brut, nom) {
+    fichierChiffre = brut;
+    $('#dlg-fichier').textContent = nom;
+    $('#im-mdp').value = '';
+    $('#dlg-erreur').hidden = true;
+    $('#dlg-mdp').showModal();
+    $('#im-mdp').focus();
+  }
+
+  $('#dlg-annuler').addEventListener('click', () => {
+    fichierChiffre = null;
+    $('#dlg-mdp').close();
+  });
+
+  $('#form-dechiffrer').addEventListener('submit', async e => {
+    e.preventDefault();
+    if (!fichierChiffre) return;
+    const ok = $('#dlg-ok');
+    ok.disabled = true;
+    ok.textContent = '⏳';
+    try {
+      const texte = await Core.dechiffrer(fichierChiffre, $('#im-mdp').value);
+      fichierChiffre = null;
+      $('#im-mdp').value = '';
+      $('#dlg-mdp').close();
+      importerDonnees(JSON.parse(texte));
+    } catch (err) {
+      $('#dlg-erreur').textContent = err.message;
+      $('#dlg-erreur').hidden = false;
+      $('#im-mdp').select();
+    } finally {
+      ok.disabled = false;
+      ok.textContent = 'Ouvrir';
+    }
   });
 
   /* ---------- Démarrage -------------------------------------------- */

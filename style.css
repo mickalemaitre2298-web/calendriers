@@ -570,6 +570,7 @@ button { cursor: pointer; touch-action: manipulation; }
 .formulaire { display: grid; gap: 10px; }
 .formulaire label { display: grid; gap: 4px; font-weight: 700; }
 .formulaire input[type="text"],
+.formulaire input[type="password"],
 .formulaire input[type="number"],
 .formulaire select {
   min-height: 54px;
@@ -641,4 +642,30 @@ hr { border: 0; border-top: 1px solid var(--bord); margin: 16px 0; }
 .rue-ligne .nom small { color: var(--texte-2); font-weight: 600; }
 
 .aide { color: var(--texte-2); font-size: 15px; margin: 0 0 10px; }
+#form-export + .aide { margin-top: 10px; }
+
+.lien-discret {
+  display: block;
+  margin: 12px auto 0;
+  min-height: 44px;
+  background: none;
+  border: 0;
+  color: var(--texte-2);
+  font-size: 15px;
+  text-decoration: underline;
+}
+
+.dialogue {
+  width: min(92vw, 460px);
+  border: 0;
+  border-radius: 16px;
+  padding: 16px;
+  background: var(--surface);
+  color: var(--texte);
+  box-shadow: 0 8px 30px rgba(0, 0, 0, .5);
+}
+.dialogue::backdrop { background: rgba(0, 0, 0, .6); }
+.dialogue h2 { margin: 0; font-size: 22px; }
+.dialogue .aide { margin: 0; }
+.erreur { margin: 0; padding: 8px 10px; border-radius: 8px; background: var(--c-p3); color: #fff; font-weight: 700; }
 .pied { text-align: center; margin-top: 24px; }
